@@ -16,7 +16,8 @@ import numpy as np
 from leverpaths import pdbio
 from leverpaths.enm3d import ENM3D
 
-DATA = Path('data/tetr')
+ROOT = Path(__file__).resolve().parent.parent      # the top of the repository
+DATA = ROOT / 'data' / 'tetr'
 APO, HOLO, OPERATOR = DATA / '4V2F.pdb', DATA / '2TRT.pdb', DATA / '1QPI.pdb'
 RC = 9.0
 MIN_SEQ_SEP = 5
@@ -132,7 +133,7 @@ def main():
         np.abs(np.abs(cpl_p) - np.sqrt(np.abs(ss_p * tt_p)) / abs(rho)).max())
 
     D, sumcp = net.onset()
-    paths = net.shortest_paths(max_paths=5000)
+    _, paths = net.shortest_paths(max_paths=200000)
     out['onset_D'] = int(D); out['onset_sum_cp'] = float(sumcp); out['n_paths'] = len(paths)
     out['sum_onset_sens'] = float(net.sensitivity_onset().sum())
     out['sum_static_sens'] = float(net.sensitivity_static().sum())
@@ -250,8 +251,8 @@ def main():
                           'contacts': {str(k): v for k, v in nsp.items()},
                           'neg_distance_to_dbd': {str(k): v for k, v in dist.items()}}
 
-    Path('results').mkdir(exist_ok=True)
-    with open('results/tetr.json', 'w') as fh:
+    (ROOT / 'results').mkdir(exist_ok=True)
+    with open(ROOT / 'results' / 'tetr.json', 'w') as fh:
         json.dump(out, fh, indent=1)
 
     print(f"beads {out['n_beads']}  springs {out['n_springs']}  "
@@ -288,7 +289,7 @@ def main():
         print(f"  {rc:>5s} {v['n_springs']:8d} {v['chi']:+9.4f} {v['rho']:+9.5f} {v['onset_D']:2d} "
               f"{v['onset_sum_cp']:+11.4g} {v['auc_dead_vs_broken_asym']:10.2f} "
               f"{v['auc_broken_sink_self']:10.2f}")
-    print('\nwrote results/tetr.json')
+    print(f"\nwrote {ROOT / 'results' / 'tetr.json'}")
 
 
 if __name__ == '__main__':

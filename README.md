@@ -34,7 +34,10 @@ scripts/
   make_figures.py      all figures              -> figures/*.pdf, figures/*.png
   check_numbers.py     prints the numbers quoted in the text, recomputed from results/
   check_enm3d.py       validates enm3d against the two-dimensional lever results (machine precision)
-  tetr_example.py      the TetR example end to end (~1 min)
+  tetr_analysis.py     the TetR analysis of the write-up -> results/tetr.json                       (~5 s)
+  tetr_figures.py      the two TetR figures and the B-factor PDB files
+  tetr_example.py      a walk through the ENM3D API on TetR, with the simpler uniform-contraction
+                       source; the write-up's own source is the measured one in tetr_analysis.py
 notebooks/
   figures.ipynb        makes and displays every figure from results/
   tetr.ipynb           the TetR example worked through: source, sink, response, paths, walks,
@@ -71,8 +74,10 @@ The editable install (`-e`) puts no copy in `site-packages`, so edits to `leverp
 immediately and `import leverpaths` works from any directory. To use the package without installing it,
 `pip install -r requirements.txt` and run from the top of the repository, which is also on the import path.
 
-Either way, **run the scripts and notebooks from the top of the repository**: they refer to `data/`,
-`results/` and `figures/` by relative path.
+The TetR scripts (`tetr_analysis.py`, `tetr_figures.py`, `tetr_example.py`) and both notebooks resolve
+`data/`, `results/` and `figures/` relative to the repository itself, so they run from any directory.
+The lever scripts (`compute.py`, `simulate.py`, `make_figures.py`, `check_numbers.py`, `check_enm3d.py`)
+still take those paths relative to the working directory: run those from the top of the repository.
 
 ## Usage
 

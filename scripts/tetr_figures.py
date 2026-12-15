@@ -16,6 +16,8 @@ from matplotlib.colors import LogNorm, TwoSlopeNorm
 
 import tetr_analysis as T
 
+ROOT = T.ROOT                                      # paths are anchored to the repository, not the cwd
+
 INK, GREY, RED, BLUE = '#222222', '#888888', '#c0392b', '#2060a0'
 plt.rcParams.update({'font.size': 9, 'axes.labelsize': 9, 'axes.titlesize': 9,
                      'legend.fontsize': 8, 'xtick.labelsize': 7, 'ytick.labelsize': 7,
@@ -92,9 +94,9 @@ def main():
     ax.spines[['top', 'right']].set_visible(False); letter(ax, 'c')
 
     fig.tight_layout(w_pad=1.6)
-    Path('figures').mkdir(exist_ok=True)
-    fig.savefig('figures/fig_tetr.pdf')
-    fig.savefig('.cache_fig_tetr.png', dpi=200)
+    (ROOT / 'figures').mkdir(exist_ok=True)
+    fig.savefig(ROOT / 'figures' / 'fig_tetr.pdf')
+    fig.savefig(ROOT / '.cache_fig_tetr.png', dpi=200)
     plt.close(fig)
 
     # ---------------------------------------------------------------- figure 2
@@ -194,13 +196,13 @@ def main():
     for a, s in zip(axes.ravel()[:5], 'abcde'):
         letter(a, s, dx=0.02, dy=0.92)
     fig.tight_layout()
-    fig.savefig('figures/fig_tetr_struct.pdf')
-    fig.savefig('.cache_fig_tetr_struct.png', dpi=200)
+    fig.savefig(ROOT / 'figures' / 'fig_tetr_struct.pdf')
+    fig.savefig(ROOT / '.cache_fig_tetr_struct.png', dpi=200)
     plt.close(fig)
 
     # ------------------------------------------------------- B-factor PDB files
-    Path('results').mkdir(exist_ok=True)
-    src = Path('data/tetr/4V2F.pdb').read_text().splitlines()
+    (ROOT / 'results').mkdir(exist_ok=True)
+    src = (ROOT / 'data' / 'tetr' / '4V2F.pdb').read_text().splitlines()
     for name, d in [('coupling', cpl), ('sink_self', tt), ('source_self', ss),
                     ('asymmetry', asym)]:
         vals = np.array([v for v in d.values()])
@@ -214,8 +216,8 @@ def main():
                 out.append(line[:60] + f'{b:6.2f}' + line[66:])
             else:
                 out.append(line)
-        Path(f'results/tetr_bfac_{name}.pdb').write_text('\n'.join(out) + '\n')
-    print('wrote figures/fig_tetr.pdf, figures/fig_tetr_struct.pdf, results/tetr_bfac_*.pdb')
+        (ROOT / 'results' / f'tetr_bfac_{name}.pdb').write_text('\n'.join(out) + '\n')
+    print(f"wrote {ROOT/'figures'}/fig_tetr*.pdf and {ROOT/'results'}/tetr_bfac_*.pdb")
 
 
 if __name__ == '__main__':

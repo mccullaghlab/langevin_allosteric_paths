@@ -45,7 +45,7 @@
  "identity_residual": 2.7755575615628914e-17,
  "onset_D": 4,
  "onset_sum_cp": 8.240418848277063,
- "n_paths": 2,
+ "n_paths": 176,
  "sum_onset_sens": 5.0,
  "sum_static_sens": 6.690092924088731e-12,
  "dT_apo": 38.26103908968264,
