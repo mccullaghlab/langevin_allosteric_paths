@@ -240,10 +240,60 @@ def fig_paths_onset(R):
     return fig
 
 
+TSENS_TIMES = (0.03, 0.1, 0.3, 1.0, 3.0, 30.0)
+
+
+def _panel_tsens_network(ax, vals, norm, cmap, lw=4.8, bead_s=46):
+    """The lever coloured by a per-spring quantity; source and sink springs grey dashed."""
+    arms = [e for e in range(len(EDGES)) if e not in (S_EDGE, T_EDGE)]
+    ax.set_aspect('equal'); ax.axis('off')
+    ax.set_xlim(-1.25, 2.25); ax.set_ylim(-1.28, 1.28)
+    ax.add_collection(LineCollection([[XA[a], XA[b]] for a, b in (EDGES[S_EDGE], EDGES[T_EDGE])],
+                                     colors=LIGHT, linewidths=1.3, linestyles=(0, (2.5, 1.8)), zorder=1))
+    ax.add_collection(LineCollection([[XA[EDGES[e][0]], XA[EDGES[e][1]]] for e in arms],
+                                     colors=[cmap(norm(vals[e])) for e in arms],
+                                     linewidths=lw, zorder=2, capstyle='round'))
+    for i, p in enumerate(XA):
+        ax.scatter(*p, s=bead_s, facecolor='white', edgecolor=INK, linewidth=0.7, zorder=5)
+
+
 def fig_sensitivity(R):
-    """Fig. 3: time-resolved stiffness sensitivities."""
-    fig, ax = plt.subplots(figsize=(0.62 * TW, 2.6))
+    """Fig. 3: (a) time-resolved stiffness sensitivities, (b) the same on the network at six times."""
+    import matplotlib.colors as mcolors
+    from matplotlib import gridspec
+    from . import theory
+
+    fig = plt.figure(figsize=(TW, 5.5))
+    gs = gridspec.GridSpec(2, 1, height_ratios=[1.0, 1.34], hspace=0.28, figure=fig)
+    ax = fig.add_subplot(gs[0])
     _panel_tsens(ax, R)
+    _tag(ax, 'a')
+
+    gs2 = gridspec.GridSpecFromSubplotSpec(2, 3, subplot_spec=gs[1], wspace=0.02, hspace=0.26)
+    ts = np.array(TSENS_TIMES)
+    St = theory.time_sensitivity(ts)
+    y = theory.response(ts); chi = theory.chi()
+    try:
+        norm = mcolors.AsinhNorm(linear_width=0.03, vmin=-0.38, vmax=0.38)
+    except AttributeError:                      # matplotlib < 3.6
+        norm = mcolors.SymLogNorm(linthresh=0.03, vmin=-0.38, vmax=0.38, base=10)
+    cmap = plt.get_cmap('RdBu_r')
+    axes = []
+    for j, t in enumerate(ts):
+        a = fig.add_subplot(gs2[j // 3, j % 3]); axes.append(a)
+        _panel_tsens_network(a, St[:, j], norm, cmap)
+        a.text(0.5, 1.13, rf'$t={t:g}$', ha='center', va='center', fontsize=7, color=INK)
+        pct = 100 * y[j] / chi
+        a.text(0.5, -1.13, (f'{pct:.0f}' if pct >= 1 else f'{pct:.1f}') + '% of final',
+               ha='center', va='center', fontsize=6, color=MUTED)
+        if j == 0:
+            _tag(a, 'b')
+    ticks = [-0.3, -0.1, -0.03, 0, 0.03, 0.1, 0.3]
+    cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), ax=axes,
+                      fraction=0.022, pad=0.012, shrink=0.80, ticks=ticks)
+    cb.ax.set_yticklabels([f'{v:g}' for v in ticks], fontsize=6)
+    cb.set_label(r'$\partial\ln\langle\delta d_T(t)\rangle/\partial\ln\kappa_{ij}$', fontsize=7)
+    cb.outline.set_visible(False)
     return fig
 
 

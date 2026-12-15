@@ -55,12 +55,44 @@ class ENM3D:
         self._f = None; self._g = None; self._src = np.zeros(self.M)
 
     # ---------------------------------------------------------------- perturbation and observable
-    def site_springs(self, beads):
-        """Mask of the springs with both ends in `beads` (a site)."""
-        s = set(int(b) for b in beads)
-        return np.array([i in s and j in s for i, j in self.springs])
+    def site_springs(self, beads, min_seq_sep=0):
+        """Mask of the springs with both ends in `beads` (a site).
 
-    def set_source(self, beads=None, mask=None, f=None, sign=-1.0):
+        `min_seq_sep` drops springs between residues closer than that in sequence (within the same
+        chain).  Use it to leave out the stiff sequence-local springs of an ed-ENM, whose force
+        constant goes as 60/|i-j|^2: without it, contracting a site mostly contracts backbone, and
+        the result depends on exactly where the site boundary is drawn.  Needs `labels`.
+        """
+        s = set(int(b) for b in beads)
+        m = np.array([i in s and j in s for i, j in self.springs])
+        if min_seq_sep > 0:
+            if self.labels is None:
+                raise ValueError('min_seq_sep needs residue labels')
+            lab = np.asarray(self.labels)
+            sep = np.abs(lab[self.springs[:, 0]] - lab[self.springs[:, 1]])
+            same = self._chain_of(self.springs[:, 0]) == self._chain_of(self.springs[:, 1])
+            m = m & ~(same & (sep < min_seq_sep))
+        return m
+
+    def _chain_of(self, idx):
+        """Index of the connected component (protomer) each bead belongs to, from the spring graph."""
+        if getattr(self, '_comp', None) is None:
+            comp = -np.ones(self.N, int); c = 0
+            adj = [[] for _ in range(self.N)]
+            for a, b in self.springs:
+                adj[a].append(b); adj[b].append(a)
+            for s0 in range(self.N):
+                if comp[s0] >= 0: continue
+                stack = [s0]; comp[s0] = c
+                while stack:
+                    u = stack.pop()
+                    for v in adj[u]:
+                        if comp[v] < 0: comp[v] = c; stack.append(v)
+                c += 1
+            self._comp = comp
+        return self._comp[idx]
+
+    def set_source(self, beads=None, mask=None, f=None, sign=-1.0, min_seq_sep=0, weights=None):
         """Drive the network by shortening the rest length of the springs of a site, the convention of the
         notes: f = sign * sum_{ij in site} k_ij grad r_ij with sign = -1 for contraction (the force pair
         pulls the two beads together), +1 for expansion.  Alternatively give the spring mask directly, or
@@ -68,10 +100,14 @@ class ENM3D:
         the direct term of the sensitivities is absent."""
         if f is not None:
             self._f = np.asarray(f, float); self._src = np.zeros(self.M); return self._f
-        m = self.site_springs(beads) if mask is None else np.asarray(mask, bool)
+        m = (self.site_springs(beads, min_seq_sep) if mask is None else np.asarray(mask, bool))
         if not np.any(m): raise ValueError('the source site contains no spring')
-        self._src = sign * np.asarray(m, float)        # coefficient c_ij in df/dkappa_ij = c_ij grad r_ij
-        self._f = sign * np.asarray(self.B[m].T @ self.k[m]).ravel()
+        c = sign * np.asarray(m, float)                # coefficient c_ij in df/dkappa_ij = c_ij grad r_ij
+        if weights is not None:                        # per-spring rest-length change, e.g. measured
+            c = c * np.asarray(weights, float)
+            if not np.any(c): raise ValueError('the weighted source force is zero')
+        self._src = c
+        self._f = np.asarray(self.B.T @ (c * self.k)).ravel()
         return self._f
 
     def set_sink_distance(self, beads_a, beads_b):
