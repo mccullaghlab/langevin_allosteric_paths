@@ -5,6 +5,12 @@ Code for the write-up **"Allosteric Paths from the Langevin Equation"** (M. McCu
 It builds the two-dimensional lever elastic network model, computes every quantity quoted in the write-up,
 runs the overdamped Langevin simulations, and makes every figure.
 
+The same analysis also runs on **arbitrary three-dimensional elastic networks**, proteins included: shortest
+paths and their onset weights, the walk hierarchy beyond the onset, the time-resolved response, and the
+stiffness sensitivities with both of their limits, all from a PDB file. See
+[Three-dimensional networks](#three-dimensional-networks) below and the worked TetR example in
+`notebooks/tetr.ipynb`.
+
 ## Contents
 
 ```
@@ -51,14 +57,32 @@ figures/               the figures as used in the write-up
 | Fig. 6 | `fig_lg_force` | `plotting.fig_force` |
 | Fig. 7 (appendix) | `fig_laplace_paths` | `plotting.fig_laplace_paths` |
 
+## Installation
+
+Python 3.9 or newer. From the top of the repository:
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # optional but recommended
+pip install -e .                                    # installs leverpaths and its dependencies
+pip install -e '.[notebooks]'                       # ... and jupyter, for notebooks/
+```
+
+The editable install (`-e`) puts no copy in `site-packages`, so edits to `leverpaths/` take effect
+immediately and `import leverpaths` works from any directory. To use the package without installing it,
+`pip install -r requirements.txt` and run from the top of the repository, which is also on the import path.
+
+Either way, **run the scripts and notebooks from the top of the repository**: they refer to `data/`,
+`results/` and `figures/` by relative path.
+
 ## Usage
 
 ```bash
-pip install -r requirements.txt
 python scripts/compute.py        # theory, walk decomposition, FDA, RC circuit
 python scripts/simulate.py       # Langevin simulations (optional: results/langevin.json is included)
 python scripts/make_figures.py   # or open notebooks/figures.ipynb
 python scripts/check_numbers.py  # compare with the numbers in the text
+python scripts/check_enm3d.py    # validate the 3D code against the 2D lever
+python scripts/tetr_example.py   # the TetR protein example end to end (~1 min)
 ```
 
 ## Conventions
