@@ -54,6 +54,67 @@ class ENM3D:
         for i, j in self.springs: self.adj[i].add(j); self.adj[j].add(i)
         self._f = None; self._g = None; self._src = np.zeros(self.M)
 
+    # ---------------------------------------------------------------- other ways in
+    @classmethod
+    def from_force_constants(cls, X, K, tol_k=0.0, **kw):
+        """Build from an (N,N) matrix of spring constants, `K[i,j] = kappa_ij`.
+
+        This is the usual entry point for a network defined elsewhere: give the minimum-energy
+        coordinates and the pairwise force constants.  Only the upper triangle is read; entries with
+        |kappa| <= tol_k are treated as absent.  The Hessian is then built here as
+        H = sum_ij kappa_ij (grad r_ij)(grad r_ij)^T, i.e. the standard anisotropic network model with
+        each contact restrained along its own direction.
+        """
+        X = np.asarray(X, float)
+        K = np.asarray(K, float)
+        if K.shape != (len(X), len(X)):
+            raise ValueError(f'K must be ({len(X)},{len(X)}), got {K.shape}')
+        i, j = np.triu_indices(len(X), 1)
+        keep = np.abs(K[i, j]) > tol_k
+        if not keep.any():
+            raise ValueError('no springs: every off-diagonal entry of K is within tol_k of zero')
+        return cls(X, np.c_[i[keep], j[keep]], K[i, j][keep], **kw)
+
+    @classmethod
+    def from_hessian(cls, X, H, tol_k=1e-10, rtol=1e-6, **kw):
+        """Build from a (3N,3N) Hessian of an anisotropic network model.
+
+        The off-diagonal blocks of such a Hessian are rank one, H_ij = -kappa_ij u_ij u_ij^T with
+        u_ij the unit vector from bead j to bead i, so the spring constants can be read straight off:
+        kappa_ij = -tr(H_ij).  Each block is checked against that form to a relative tolerance `rtol`
+        and a ValueError names the first pair that fails, which usually means the Hessian is not of
+        ANM type (a Go-like or all-atom Hessian, say).  In that case pass the springs and constants
+        directly, or use `from_force_constants`.
+
+        The per-spring stiffness sensitivities are derivatives with respect to kappa_ij, so they are
+        only defined once the Hessian has been resolved into springs; the response, the walk
+        hierarchy and the shortest paths would work for any Hessian, but this class takes the spring
+        route throughout so that all of them stay available.
+        """
+        X = np.asarray(X, float)
+        H = np.asarray(H, float)
+        N = len(X)
+        if H.shape != (3 * N, 3 * N):
+            raise ValueError(f'H must be ({3 * N},{3 * N}), got {H.shape}')
+        springs, ks = [], []
+        for i in range(N):
+            for j in range(i + 1, N):
+                blk = H[3 * i:3 * i + 3, 3 * j:3 * j + 3]
+                kappa = -np.trace(blk)
+                scale = max(abs(kappa), np.abs(blk).max())
+                if scale <= tol_k:
+                    continue
+                d = X[i] - X[j]
+                u = d / np.linalg.norm(d)
+                if np.abs(blk + kappa * np.outer(u, u)).max() > rtol * scale:
+                    raise ValueError(
+                        f'the block for beads {i},{j} is not -kappa u u^T, so this Hessian is not of '
+                        f'ANM form; pass springs and constants directly, or use from_force_constants')
+                springs.append((i, j)); ks.append(kappa)
+        if not springs:
+            raise ValueError('no off-diagonal block of H is above tol_k')
+        return cls(X, np.array(springs), np.array(ks), **kw)
+
     # ---------------------------------------------------------------- perturbation and observable
     def site_springs(self, beads, min_seq_sep=0):
         """Mask of the springs with both ends in `beads` (a site).
@@ -126,6 +187,27 @@ class ENM3D:
         m = self.site_springs(beads) if mask is None else np.asarray(mask, bool)
         self._g = np.asarray(self.B[m].T @ self.k[m]).ravel() / self.k[m].sum()
         return self._g
+
+    def set_sink_vector(self, g):
+        """Observable = g . dR for an arbitrary vector g of length 3N.
+
+        Use this when the sink coordinate is neither a centroid separation nor a site contraction:
+        build its gradient with respect to the bead coordinates yourself and pass it here.  Only the
+        direction of g matters for the sensitivities, which are logarithmic.
+        """
+        g = np.asarray(g, float).ravel()
+        if g.shape != (3 * self.N,):
+            raise ValueError(f'g must have {3 * self.N} entries, got {g.shape}')
+        self._g = g
+        return g
+
+    def set_sink_displacement(self, bead, direction):
+        """Observable = the displacement of one bead along `direction` (a 3-vector)."""
+        u = np.asarray(direction, float)
+        u = u / np.linalg.norm(u)
+        g = np.zeros(3 * self.N)
+        g[3 * int(bead):3 * int(bead) + 3] = u
+        return self.set_sink_vector(g)
 
     @property
     def f(self):
@@ -288,6 +370,13 @@ class ENM3D:
         for m in range(D):
             share += -self.k * (self.B @ right[m]) * (self.B @ left[D - 1 - m])
         share += self._src * self.k * (self.B @ left[D])
+        if A == 0:
+            raise ValueError(
+                'the onset coefficient is zero, so the path shares are undefined. Either the source '
+                'and the sink overlap (then D = 0 and there is no onset to share out), or the '
+                'shortest-path contributions cancel exactly, which happens when a symmetric source '
+                'drives a sink coordinate that is odd under the same symmetry. Check '
+                'net.onset() and net.shortest_paths().')
         return share / A
 
     def sensitivity_time(self, t, obs=None, src=None):

@@ -39,6 +39,7 @@ scripts/
   tetr_example.py      a walk through the ENM3D API on TetR, with the simpler uniform-contraction
                        source; the write-up's own source is the measured one in tetr_analysis.py
 notebooks/
+  custom_network.ipynb how to run the analysis on an elastic network of your own, from scratch
   figures.ipynb        makes and displays every figure from results/
   tetr.ipynb           the TetR example worked through: source, sink, response, paths, walks,
                        sensitivities, the identity between them, and the mutational-scan comparison
@@ -89,6 +90,59 @@ python scripts/check_numbers.py  # compare with the numbers in the text
 python scripts/check_enm3d.py    # validate the 3D code against the 2D lever
 python scripts/tetr_example.py   # the TetR protein example end to end (~1 min)
 ```
+
+## Using your own elastic network
+
+`leverpaths.enm3d.ENM3D` does not care where the network came from. If you already have a model of your
+own, you need a minimum-energy structure and the springs, and you can give the springs in any of three
+forms:
+
+```python
+from leverpaths.enm3d import ENM3D
+
+net = ENM3D(X, springs, k)                    # (N,3) coordinates, (M,2) indices, (M,) constants
+net = ENM3D.from_force_constants(X, K)        # (N,N) matrix of kappa_ij; zeros mean no spring
+net = ENM3D.from_hessian(X, H)                # (3N,3N) Hessian of an anisotropic network model
+```
+
+`from_hessian` reads the constants off the rank-one off-diagonal blocks, `kappa_ij = -tr(H_ij)`, and
+checks each block against `-kappa u u^T`. A Hessian that is not of that form (a Go-like model, an
+all-atom Hessian, anything with angular terms) is rejected with the offending pair named; pass springs
+and constants directly in that case. The class works in springs throughout because the stiffness
+sensitivities are derivatives with respect to `kappa_ij`: the response, the walk hierarchy and the
+shortest paths would work for any Hessian, the sensitivities need the decomposition into contacts.
+
+Then say what drives the system and what you are watching:
+
+```python
+net.set_source(beads=[...])                   # contract every spring inside a set of beads
+net.set_source(beads=[...], min_seq_sep=5)    # ... skipping springs close in sequence
+net.set_source(mask=m, weights=-dr)           # per-spring rest-length changes, e.g. measured
+net.set_source(f=f)                           # an arbitrary force vector of length 3N
+
+net.set_sink_distance(a, b)                   # separation of two centroids
+net.set_sink_contraction(beads=[...])         # summed length of the springs of a site
+net.set_sink_displacement(bead, direction)    # one bead along a direction
+net.set_sink_vector(g)                        # any linear coordinate, as its gradient
+```
+
+and the analyses of the write-up are then available: `response`, `sink_response`, `chi`, `onset`,
+`shortest_paths`, `path_weights`, `walk_decomposition`, `sensitivity_onset`, `sensitivity_static`,
+`sensitivity_time`, `self_sensitivity` and `per_label`. See the table under
+[Three-dimensional networks](#three-dimensional-networks) for what each one computes.
+
+**`notebooks/custom_network.ipynb` walks through all of this** on a small synthetic network defined in
+the notebook itself, so it runs with no data files; swap in your own arrays and the rest follows. It
+covers the shortest paths and their weights, the walk hierarchy, the time-resolved sensitivity with its
+two closed-form limits, and introduces the two **self sensitivities** and the asymmetry coordinate from
+scratch, including the identity that makes the coupling the geometric mean of the two self terms. It
+also lists the checks worth running on a new system: six zero modes for a connected network in 3D, the
+onset sensitivities summing to `D+1`, the static ones to zero, and the identity between the three
+sensitivity terms.
+
+Units are yours. Force constants set the time unit through `gamma/kappa`, with `gamma=1` by default;
+the sensitivities are logarithmic derivatives, so they are dimensionless and independent of the overall
+scale of either.
 
 ## Conventions
 
